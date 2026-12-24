@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Настольный Хоккей СССР (P2P)</title>
+<script src="https://max.ru"></script>
+<script src="https://unpkg.com"></script>
+<style>
+* { box-sizing: border-box; user-select: none; -webkit-user-select: none; margin: 0; padding: 0; }
+body { background: #1a2634; color: #fff; font-family: sans-serif; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+.header { background: #b71c1c; padding: 8px 12px; display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #ffd54f; font-weight: bold; }
+.scoreboard { font-size: 18px; background: #111; padding: 4px 12px; border-radius: 8px; border: 2px solid #ffd54f; color: #ffd54f; }
+.sound-btn { background: rgba(0,0,0,0.3); border: 1px solid #fff; color: #fff; padding: 4px 8px; border-radius: 6px; font-size: 12px; }
+.rink-wrap { flex: 1; display: flex; justify-content: center; align-items: center; padding: 6px; position: relative; }
+canvas { background: #e3f2fd; border: 5px solid #37474f; border-radius: 24px; max-height: 100%; max-width: 100%; touch-action: none; }
+.goal-banner { position: absolute; top: 45%; left: 50%; transform: translate(-50%, -50%) scale(0); background: #d32f2f; color: #ffd54f; font-size: 36px; font-weight: 900; padding: 12px 28px; border-radius: 16px; border: 4px solid #ffd54f; transition: transform 0.2s; pointer-events: none; z-index: 10; }
+.goal-banner.show { transform: translate(-50%, -50%) scale(1); }
+.controls { background: #263238; padding: 8px; border-top: 2px solid #455a64; display: flex; flex-direction: column; gap: 6px; }
+.players-bar { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.p-btn { background: #37474f; color: #eceff1; border: 2px solid #546e7a; border-radius: 8px; padding: 6px 2px; font-size: 11px; font-weight: bold; text-align: center; }
+.p-btn.active { background: #d32f2f; border-color: #ffd54f; color: #ffd54f; }
+.action-row { display: flex; gap: 8px; }
+.switch-btn { flex: 1; background: #455a64; color: #fff; border: none; border-radius: 10px; font-size: 16px; font-weight: bold; padding: 12px; }
+.shot-btn { flex: 2; background: linear-gradient(180deg, #ffca28, #ff8f00); color: #111; border: none; border-radius: 10px; font-size: 20px; font-weight: 900; padding: 12px; }
+.overlay { position: fixed; inset: 0; background: rgba(15, 23, 34, 0.94); display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 20px; text-align: center; z-index: 20; }
+.overlay.hidden { display: none; }
+.card { background: #263238; border: 3px solid #ffd54f; border-radius: 18px; padding: 20px; width: 100%; max-width: 360px; }
+.card h2 { color: #ffd54f; margin-bottom: 14px; }
+.goals-select { display: flex; justify-content: center; gap: 10px; margin: 14px 0; }
+.g-opt { padding: 10px 18px; border-radius: 10px; border: 2px solid #78909c; background: #37474f; color: #fff; font-weight: bold; font-size: 16px; }
+.g-opt.selected { background: #d32f2f; border-color: #ffd54f; color: #ffd54f; }
+.main-btn { width: 100%; padding: 14px; margin-top: 10px; border: none; border-radius: 12px; background: #d32f2f; color: #ffd54f; font-size: 18px; font-weight: bold; }
+.invite-btn { background: #2e7d32; color: #fff; }
+.status-txt { font-size: 13px; color: #ffd54f; margin-top: 8px; }
+.legal { font-size: 11px; color: #90a4ae; margin-top: 12px; }
+</style>
+</head>
+<body>
+<div class="header">
+    <div class="scoreboard"><span id="p1Label">СССР</span> <span id="scoreBoard">0 : 0</span> <span id="p2Label">СОПЕРНИК</span></div>
+    <button class="sound-btn" id="soundToggle">Звук: Вкл</button>
+</div>
+<div class="rink-wrap">
+    <canvas id="rink" width="360" height="540"></canvas>
+    <div class="goal-banner" id="goalBanner">ГОООЛ!</div>
+</div>
+<div class="controls">
+    <div class="players-bar">
+        <div class="p-btn" data-rod="gk">ВРТ</div>
+        <div class="p-btn" data-rod="ld">#1 Л.ЗАЩ</div>
+        <div class="p-btn" data-rod="rd">#2 П.ЗАЩ</div>
+        <div class="p-btn" data-rod="lw">#77 Л.КР</div>
+        <div class="p-btn active" data-rod="c">#17 ЦЕНТР</div>
+        <div class="p-btn" data-rod="rw">#88 П.КР</div>
+    </div>
+    <div class="action-row">
+        <button class="switch-btn" id="autoToggle">Авто: Вкл</button>
+        <button class="shot-btn" id="shotBtn">УДАР!</button>
+    </div>
+</div>
+<div class="overlay" id="lobbyOverlay">
+    <div class="card">
+        <h2>Настольный Хоккей СССР</h2>
+        <div id="setupBlock">
+            <div>Голов для победы:</div>
+            <div class="goals-select">
+                <button class="g-opt" data-g="3">3</button>
+                <button class="g-opt selected" data-g="5">5</button>
+                <button class="g-opt" data-g="7">7</button>
+            </div>
+            <button class="main-btn" id="createRoomBtn">Создать матч 1 на 1</button>
+        </div>
+        <div id="waitBlock" style="display:none;">
+            <p id="waitText" style="margin-bottom:12px;">Подготовка P2P-канала...</p>
+            <button class="main-btn invite-btn" id="inviteBtn" style="display:none;">Пригласить друга в MAX</button>
+            <div class="status-txt" id="peerStatus"></div>
+        </div>
+        <div class="legal">Бесплатная аркадная игра (6+). Без денежных ставок и призов.</div>
+    </div>
+</div>
+<div class="overlay hidden" id="endOverlay">
+    <div class="card">
+        <h2 id="endTitle">Победа!</h2>
+        <p id="endScore" style="font-size:22px; margin-bottom:14px;">Счёт 5 : 3</p>
+        <button class="main-btn" id="rematchBtn">Играть снова</button>
+    </div>
+</div>
+<script>
+const BOT_USERNAME = 'ВАШ_БОТ_В_MAX';
+const WebApp = window.WebApp;
+if (WebApp) { WebApp.ready(); WebApp.expand(); }
+
+const startParam = WebApp?.initDataUnsafe?.start_param;
+const isGuest = Boolean(startParam && startParam.startsWith('ussrhockey_'));
+const roomId = isGuest ? startParam : ('ussrhockey_' + Math.random().toString(36).substring(2, 9));
+
+let myRole = isGuest ? 'p2' : 'p1';
+let peer = null, conn = null, physicsTimer = null;
+let selectedGoals = 5, selectedRod = 'c', autoSelect = true, soundOn = true;
+
+const P1_LINES = {
+    gk: { y: 0.91, minX: 0.36, maxX: 0.64, num: '' },
+    ld: { y: 0.78, minX: 0.12, maxX: 0.48, num: '1' },
+    rd: { y: 0.78, minX: 0.52, maxX: 0.88, num: '2' },
+    lw: { y: 0.48, minX: 0.10, maxX: 0.36, num: '77' },
+    c:  { y: 0.42, minX: 0.34, maxX: 0.66, num: '17' },
+    rw: { y: 0.48, minX: 0.64, maxX: 0.90, num: '88' }
+};
+
+let gameState = {
+    score: { p1: 0, p2: 0 }, goalsToWin: 5, status: 'waiting',
+    puck: { x: 0.5, y: 0.5, vx: 0, vy: 0 },
+    p1Pos: { gk: 0.5, ld: 0.3, rd: 0.7, lw: 0.23, c: 0.5, rw: 0.77 },
+    p2Pos: { gk: 0.5, ld: 0.3, rd: 0.7, lw: 0.23, c: 0.5, rw: 0.77 },
+    p1Hit: { gk: 0, ld: 0, rd: 0, lw: 0, c: 0, rw: 0 },
+    p2Hit: { gk: 0, ld: 0, rd: 0, lw: 0, c: 0, rw: 0 },
+    names: { p1: 'СССР', p2: 'СОПЕРНИК' }
+};
+
+const myName = WebApp?.initDataUnsafe?.user?.first_name?.slice(0, 12);
+if (myName) gameState.names[myRole] = myName;
+
+const PEER_CFG = {
+    config: { iceServers: [{ urls: 'stun:https://google.com' }, { urls: 'stun:https://google.com' }] }
+};
+
+function initPeer() {
+    document.getElementById('setupBlock').style.display = 'none';
+    document.getElementById('waitBlock').style.display = 'block';
+    peer = isGuest ? new Peer(PEER_CFG) : new Peer(roomId, PEER_CFG);
+
+    peer.on('open', () => {
+        if (isGuest) {
+            document.getElementById('waitText').textContent = 'Подключение к сопернику...';
+            conn = peer.connect(roomId, { reliable: false });
+            setupConn(conn);
+        } else {
+            document.getElementById('waitText').textContent = 'Комната создана! Ждём соперника...';
+            document.getElementById('inviteBtn').style.display = 'block';
+        }
+    });
+
+    peer.on('connection', (incoming) => {
+        if (conn) { incoming.close(); return; }
+        conn = incoming;
+        setupConn(conn);
+    });
+
+    peer.on('error', (err) => {
+        document.getElementById('peerStatus').textContent = 'Ошибка сети P2P: ' + err.type;
+    });
+}
+
+function setupConn(c) {
+    c.on('open', () => {
+        if (isGuest) {
+            c.send({ type: 'hello', name: myName || 'СОПЕРНИК' });
+        } else {
+            gameState.goalsToWin = selectedGoals;
+            startMatchHost();
+        }
+    });
+
+    c.on('data', (msg) => {
+        if (!isGuest) {
+            if (msg.type === 'hello' && msg.name) gameState.names.p2 = msg.name;
+            if (msg.type === 'move') {
+                const line = P1_LINES[msg.rod];
+                if (line) gameState.p2Pos[msg.rod] = Math.max(line.minX, Math.min(line.maxX, 1 - msg.x));
+            }
+            if (msg.type === 'shot' && gameState.p2Hit[msg.rod] !== undefined) gameState.p2Hit[msg.rod] = 8;
+            if (msg.type === 'rematch') startMatchHost();
+        } else {
+            if (msg.type === 'state') gameState = msg.state;
+            if (msg.type === 'start') {
+                gameState = msg.state;
+                onMatchStartUI();
+            }
+            if (msg.type === 'goal') {
+                gameState = msg.state;
+                onGoalUI();
+            }
+            if (msg.type === 'gameover') {
+                gameState = msg.state;
+                onGameOverUI();
+            }
+        }
+    });
+
+    c.on('close', () => { alert('Соперник отключился'); location.reload(); });
+}
+
+if (isGuest) initPeer();
+document.getElementById('createRoomBtn').onclick = initPeer;
+
+document.getElementById('inviteBtn').onclick = () => {
+    const inviteUrl = 'https://max.ru' + BOT_USERNAME + '?startapp=' + roomId;
+    const shareText = encodeURIComponent('Сыграем в Настольный Хоккей СССР 1 на 1!');
+    if (WebApp?.openMaxLink) {
+        WebApp.openMaxLink('https://max.ru' + encodeURIComponent(inviteUrl) + '&text=' + shareText);
+    } else {
+        navigator.clipboard?.writeText(inviteUrl);
+        alert('Ссылка скопирована: ' + inviteUrl);
+    }
+};
+function playBeep(freq, dur) {
+    if (!soundOn) return;
+    try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        osc.frequency.value = freq; osc.connect(ctx.destination); osc.start();
+        setTimeout(() => { osc.stop(); ctx.close(); }, dur);
+    } catch (e) {}
+}
+
+document.getElementById('soundToggle').onclick = (e) => {
+    soundOn = !soundOn; e.target.textContent = soundOn ? 'Звук: Вкл' : 'Звук: Выкл';
+};
+document.querySelectorAll('.g-opt').forEach(btn => {
+    btn.onclick = () => {
+        document.querySelectorAll('.g-opt').forEach(b => b.classList.remove('selected'));
+        btn.classList.add('selected'); selectedGoals = Number(btn.dataset.g);
+    };
+});
+document.querySelectorAll('.p-btn').forEach(btn => {
+    btn.onclick = () => {
+        autoSelect = false; document.getElementById('autoToggle').textContent = 'Авто: Выкл';
+        selectRod(btn.dataset.rod);
+    };
+});
+document.getElementById('autoToggle').onclick = (e) => {
+    autoSelect = !autoSelect; e.target.textContent = autoSelect ? 'Авто: Вкл' : 'Авто: Выкл';
+};
+function selectRod(rod) {
+    selectedRod = rod;
+    document.querySelectorAll('.p-btn').forEach(b => b.classList.toggle('active', b.dataset.rod === rod));
+}
+
+document.getElementById('shotBtn').onclick = () => {
+    playBeep(220, 70); WebApp?.HapticFeedback?.impactOccurred('medium');
+    if (!isGuest) gameState.p1Hit[selectedRod] = 8;
+    else conn?.send({ type: 'shot', rod: selectedRod });
+};
+
+document.getElementById('rematchBtn').onclick = () => {
+    if (!isGuest) startMatchHost();
+    else conn?.send({ type: 'rematch' });
+};
+
+function faceOff() {
+    gameState.puck = { x: 0.5, y: 0.5, vx: (Math.random() - 0.5) * 0.008, vy: (Math.random() > 0.5 ? 1 : -1) * 0.009 };
+}
+
+function startMatchHost() {
+    gameState.score = { p1: 0, p2: 0 };
+    gameState.status = 'playing';
+    faceOff();
+    onMatchStartUI();
+    conn?.send({ type: 'start', state: gameState });
+    if (physicsTimer) clearInterval(physicsTimer);
+    physicsTimer = setInterval(stepPhysicsHost, 1000 / 40);
+}
+
+function resolveHit(px, py, isHit, dirY) {
+    const dx = gameState.puck.x - px, dy = gameState.puck.y - py;
+    const dist = Math.hypot(dx, dy), r = isHit ? 0.065 : 0.042;
+    if (dist < r && dist > 0.0001) {
+        const nx = dx / dist, ny = dy / dist;
+        gameState.puck.x = px + nx * (r + 0.002);
+        gameState.puck.y = py + ny * (r + 0.002);
+        if (isHit) {
+            gameState.puck.vx = nx * 0.022 + (Math.random() - 0.5) * 0.004;
+            gameState.puck.vy = dirY * 0.028;
+        } else {
+            const dot = gameState.puck.vx * nx + gameState.puck.vy * ny;
+            if (dot < 0) {
+                gameState.puck.vx = (gameState.puck.vx - 1.8 * dot * nx) * 0.9;
+                gameState.puck.vy = (gameState.puck.vy - 1.8 * dot * ny) * 0.9;
+            }
+        }
+    }
+}
+
+function stepPhysicsHost() {
+    if (gameState.status !== 'playing') return;
+    const p = gameState.puck;
+    p.x += p.vx; p.y += p.vy; p.vx *= 0.991; p.vy *= 0.991;
+
+    for (const [rod, line] of Object.entries(P1_LINES)) {
+        resolveHit(gameState.p1Pos[rod], line.y, gameState.p1Hit[rod] > 0, -1);
+        if (gameState.p1Hit[rod] > 0) gameState.p1Hit[rod]--;
+        resolveHit(gameState.p2Pos[rod], 1 - line.y, gameState.p2Hit[rod] > 0, 1);
+        if (gameState.p2Hit[rod] > 0) gameState.p2Hit[rod]--;
+    }
+
+    if (p.x <= 0.04) { p.x = 0.04; p.vx = Math.abs(p.vx) * 0.85; }
+    else if (p.x >= 0.96) { p.x = 0.96; p.vx = -Math.abs(p.vx) * 0.85; }
+
+    if (p.y <= 0.035 && p.x > 0.37 && p.x < 0.63) { gameState.score.p1++; checkGoalHost('p1'); return; }
+    if (p.y >= 0.965 && p.x > 0.37 && p.x < 0.63) { gameState.score.p2++; checkGoalHost('p2'); return; }
+
+    if (p.y <= 0.035) { p.y = 0.035; p.vy = Math.abs(p.vy) * 0.85; }
+    else if (p.y >= 0.965) { p.y = 0.965; p.vy = -Math.abs(p.vy) * 0.85; }
+
+    if (autoSelect) autoPickClosestRod();
+    conn?.send({ type: 'state', state: gameState });
+}
+
+function checkGoalHost(scorer) {
+    if (gameState.score[scorer] >= gameState.goalsToWin) {
+        gameState.status = 'finished';
+        clearInterval(physicsTimer);
+        onGameOverUI();
+        conn?.send({ type: 'gameover', state: gameState });
+    } else {
+        faceOff();
+        onGoalUI();
+        conn?.send({ type: 'goal', state: gameState });
+    }
+}
+
+function onMatchStartUI() {
+    document.getElementById('lobbyOverlay').classList.add('hidden');
+    document.getElementById('endOverlay').classList.add('hidden');
+    updateHeader(); playBeep(520, 200);
+}
+function onGoalUI() {
+    updateHeader();
+    const b = document.getElementById('goalBanner');
+    b.classList.add('show'); playBeep(660, 400);
+    WebApp?.HapticFeedback?.notificationOccurred('success');
+    setTimeout(() => b.classList.remove('show'), 1400);
+}
+function onGameOverUI() {
+    updateHeader();
+    const myG = myRole === 'p1' ? gameState.score.p1 : gameState.score.p2;
+    const oppG = myRole === 'p1' ? gameState.score.p2 : gameState.score.p1;
+    document.getElementById('endTitle').textContent = myG > oppG ? 'Победа!' : 'Матч окончен';
+    document.getElementById('endScore').textContent = 'Счёт ' + myG + ' : ' + oppG;
+    document.getElementById('endOverlay').classList.remove('hidden');
+}
+function updateHeader() {
+    const myG = myRole === 'p1' ? gameState.score.p1 : gameState.score.p2;
+    const oppG = myRole === 'p1' ? gameState.score.p2 : gameState.score.p1;
+    document.getElementById('scoreBoard').textContent = myG + ' : ' + oppG;
+    document.getElementById('p1Label').textContent = myRole === 'p1' ? gameState.names.p1 : gameState.names.p2;
+    document.getElementById('p2Label').textContent = myRole === 'p1' ? gameState.names.p2 : gameState.names.p1;
+}
+function autoPickClosestRod() {
+    const puckX = myRole === 'p1' ? gameState.puck.x : (1 - gameState.puck.x);
+    const puckY = myRole === 'p1' ? gameState.puck.y : (1 - gameState.puck.y);
+    const myPos = myRole === 'p1' ? gameState.p1Pos : gameState.p2Pos;
+    let bestRod = selectedRod, bestDist = 999;
+    for (const [rod, line] of Object.entries(P1_LINES)) {
+        const px = myRole === 'p1' ? myPos[rod] : (1 - myPos[rod]);
+        const d = Math.hypot(puckX - px, puckY - line.y);
+        if (d < bestDist) { bestDist = d; bestRod = rod; }
+    }
+    if (bestRod !== selectedRod) selectRod(bestRod);
+}
+
+const canvas = document.getElementById('rink'), ctx = canvas.getContext('2d');
+function handleTouchMove(clientX) {
+    const rect = canvas.getBoundingClientRect();
+    const normX = Math.max(0.05, Math.min(0.95, (clientX - rect.left) / rect.width));
+    if (!isGuest) {
+        const line = P1_LINES[selectedRod];
+        gameState.p1Pos[selectedRod] = Math.max(line.minX, Math.min(line.maxX, normX));
+    } else {
+        conn?.send({ type: 'move', rod: selectedRod, x: normX });
+    }
+}
+canvas.addEventListener('touchmove', (e) => { e.preventDefault(); if (e.touches.length > 0) handleTouchMove(e.touches[0].clientX); }, { passive: false });
+canvas.addEventListener('pointermove', (e) => { if (e.buttons > 0) handleTouchMove(e.clientX); });
+
+function render() {
+    if (isGuest && autoSelect && gameState.status === 'playing') autoPickClosestRod();
+    const w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+    ctx.strokeStyle = '#ef5350'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(w / 2, h / 2, 48, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = '#42a5f5';
+    ctx.beginPath(); ctx.moveTo(0, h * 0.33); ctx.lineTo(w, h * 0.33); ctx.moveTo(0, h * 0.67); ctx.lineTo(w, h * 0.67); ctx.stroke();
+    ctx.fillStyle = 'rgba(211, 47, 47, 0.25)'; ctx.strokeStyle = '#d32f2f'; ctx.lineWidth = 3;
+    ctx.fillRect(w * 0.37, 0, w * 0.26, h * 0.035); ctx.strokeRect(w * 0.37, 0, w * 0.26, h * 0.035);
+    ctx.fillRect(w * 0.37, h * 0.965, w * 0.26, h * 0.035); ctx.strokeRect(w * 0.37, h * 0.965, w * 0.26, h * 0.035);
+
+    const myPos = myRole === 'p1' ? gameState.p1Pos : gameState.p2Pos;
+    const oppPos = myRole === 'p1' ? gameState.p2Pos : gameState.p1Pos;
+    const myHit = myRole === 'p1' ? gameState.p1Hit : gameState.p2Hit;
+    const oppHit = myRole === 'p1' ? gameState.p2Hit : gameState.p1Hit;
+
+    for (const [rod, line] of Object.entries(P1_LINES)) {
+        const x = (myRole === 'p1' ? oppPos[rod] : (1 - oppPos[rod])) * w;
+        drawPlayer(x, (1 - line.y) * h, '#1565c0', line.num, false, oppHit[rod] > 0);
+    }
+    for (const [rod, line] of Object.entries(P1_LINES)) {
+        const x = (myRole === 'p1' ? myPos[rod] : (1 - myPos[rod])) * w;
+        drawPlayer(x, line.y * h, '#c62828', line.num, rod === selectedRod, myHit[rod] > 0);
+    }
+    const px = (myRole === 'p1' ? gameState.puck.x : (1 - gameState.puck.x)) * w;
+    const py = (myRole === 'p1' ? gameState.puck.y : (1 - gameState.puck.y)) * h;
+    ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(px, py, 9, 0, Math.PI * 2); ctx.fill();
+    requestAnimationFrame(render);
+}
+function drawPlayer(x, y, color, num, isSelected, isHitting) {
+    if (isSelected) { ctx.strokeStyle = '#ffca28'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 20, 0, Math.PI * 2); ctx.stroke(); }
+    ctx.strokeStyle = '#6d4c41'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (isHitting ? 18 : 10), y + (isHitting ? -12 : 6)); ctx.stroke();
+    ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, 14, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+    if (num) { ctx.fillStyle = '#fff'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(num, x, y); }
+}
+render();
+</script>
+</body>
+</html>
